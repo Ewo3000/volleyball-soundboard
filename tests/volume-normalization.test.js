@@ -176,9 +176,10 @@ describe('Audio Loudness Normalization, Equalizer & Node Cleanup', () => {
     assert.equal(rawTrack.normGain, computed);
   });
 
-  it('AudioEngine applies 5 Equalizer presets via 3-band BiquadFilterNodes and disconnects nodes on cleanup', async () => {
+  it('AudioEngine applies 6 Equalizer presets via 5-band BiquadFilterNodes and disconnects nodes on cleanup', async () => {
     const { AudioEngine, EQ_PRESETS } = await import('../js/audio-engine.js');
-    assert.equal(Object.keys(EQ_PRESETS).length, 5, 'Must define exactly 5 EQ presets');
+    assert.equal(Object.keys(EQ_PRESETS).length, 6, 'Must define 6 EQ presets including jbl_halle');
+    assert.ok(EQ_PRESETS.jbl_halle, 'Must define jbl_halle preset');
     const engine = new AudioEngine();
 
     const disconnectedNodes = [];
@@ -221,11 +222,12 @@ describe('Audio Loudness Normalization, Equalizer & Node Cleanup', () => {
 
     try {
       engine.initAudioContext();
-      assert.equal(createdFilters.length, 3, 'Must create 3 BiquadFilterNodes (Low, Mid, High)');
+      assert.equal(createdFilters.length, 5, 'Must create 5 BiquadFilterNodes (HighPass, Low, Mud, Mid, High)');
 
       engine.setEqPreset('stadium');
       assert.equal(engine.getEqPreset(), 'stadium');
       assert.equal(engine.eqLow.gain.value, EQ_PRESETS.stadium.low);
+      assert.equal(engine.eqMud.gain.value, EQ_PRESETS.stadium.mud);
       assert.equal(engine.eqMid.gain.value, EQ_PRESETS.stadium.mid);
       assert.equal(engine.eqHigh.gain.value, EQ_PRESETS.stadium.high);
 

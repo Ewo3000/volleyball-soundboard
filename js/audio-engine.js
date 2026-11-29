@@ -37,50 +37,97 @@ export const MAX_NORM_GAIN = 2.4; // strong boost for quiet recordings
 const SILENCE_RMS_THRESHOLD = 0.00316; // approx -50 dBFS
 
 export const EQ_PRESETS = {
-  neutral: {
-    id: 'neutral',
-    name: 'Neutral',
-    icon: '🎚️',
-    desc: 'Unveränderter Originalklang (0 dB)',
-    low: 0,
-    mid: 0,
-    high: 0
+  jbl_halle: {
+    id: 'jbl_halle',
+    name: 'JBL PartyBox · Anti-Dröhn',
+    shortName: 'Anti-Dröhn',
+    icon: '🔊',
+    recommended: true,
+    desc: 'Speziell für JBL PartyBox 310 in der Halle: Sub-Bass-Cut (125 Hz), entdröhnte Tiefmitten & klare Stimmen',
+    highpassFreq: 125,
+    lowFreq: 110,
+    low: -8.0,
+    mudFreq: 230,
+    mud: -5.5,
+    midFreq: 1800,
+    mid: 4.0,
+    highFreq: 4500,
+    high: 2.5
   },
   stadium: {
     id: 'stadium',
     name: 'Stadion / Halle',
     icon: '🏟️',
-    desc: 'Weniger Hallen-Dröhnen, satter Kick-Bass & klare Höhen',
-    low: 3.5,
-    mid: -2.0,
-    high: 3.0
+    desc: 'Weniger Hallen-Dröhnen (95 Hz Low-Cut), schlanker Bass & deutliche Stimmen',
+    highpassFreq: 95,
+    lowFreq: 100,
+    low: -4.5,
+    mudFreq: 220,
+    mud: -4.0,
+    midFreq: 1600,
+    mid: 2.5,
+    highFreq: 4500,
+    high: 2.5
   },
-  bass: {
-    id: 'bass',
-    name: 'Bass Boost',
-    icon: '🔥',
-    desc: 'Kräftiger Tiefbass-Schub für Warm-Up & Einlauf',
-    low: 6.0,
-    mid: 0.0,
-    high: 2.0
+  neutral: {
+    id: 'neutral',
+    name: 'Neutral',
+    icon: '🎚️',
+    desc: 'Unveränderter Originalklang (0 dB)',
+    highpassFreq: 0,
+    lowFreq: 100,
+    low: 0,
+    mudFreq: 220,
+    mud: 0,
+    midFreq: 1600,
+    mid: 0,
+    highFreq: 4500,
+    high: 0
   },
   punch: {
     id: 'punch',
     name: 'Punch & Klarheit',
     icon: '⚡',
-    desc: 'Maximale Durchsetzungskraft für Jingles & Rock',
-    low: 3.0,
-    mid: 2.0,
-    high: 4.0
+    desc: 'Hohe Durchsetzungskraft für Rock, Gesang & Jingles ohne Wummern',
+    highpassFreq: 75,
+    lowFreq: 100,
+    low: -1.5,
+    mudFreq: 220,
+    mud: -3.0,
+    midFreq: 1700,
+    mid: 3.5,
+    highFreq: 4500,
+    high: 3.5
   },
   warm: {
     id: 'warm',
     name: 'Warm / Lounge',
     icon: '🎙️',
-    desc: 'Sanfte Höhen & warmer Klang für Satzpausen',
-    low: 2.5,
+    desc: 'Entspannte Höhen & kontrollierter Bass für Satzpausen',
+    highpassFreq: 60,
+    lowFreq: 100,
+    low: -1.0,
+    mudFreq: 220,
+    mud: -1.5,
+    midFreq: 1400,
     mid: 0.5,
-    high: -2.5
+    highFreq: 4500,
+    high: -2.0
+  },
+  bass: {
+    id: 'bass',
+    name: 'Bass Boost (Outdoor)',
+    icon: '🔥',
+    desc: 'Kräftiger Tiefbass fürs Freie (nicht für dröhnende Hallen)',
+    highpassFreq: 40,
+    lowFreq: 85,
+    low: 4.5,
+    mudFreq: 220,
+    mud: -1.5,
+    midFreq: 1400,
+    mid: 0.5,
+    highFreq: 4500,
+    high: 2.0
   }
 };
 
@@ -149,10 +196,14 @@ export class AudioEngine {
     this.audioCtx = null;
     this.masterGain = null;
     this.compressor = null;
+    this.eqHighPass = null;
     this.eqLow = null;
+    this.eqMud = null;
     this.eqMid = null;
     this.eqHigh = null;
     this.eqPreset = 'neutral';
+    this.eqBassTrim = 0;
+    this.eqVocalBoost = 0;
     this.analyser = null;
     this._analyserData = null;
     this._fadingChains = new Set();
@@ -223,22 +274,34 @@ export class AudioEngine {
           this.compressor.connect(this.masterGain);
         }
 
-        // 3-Band Equalizer (Low-Shelf 80Hz, Peaking 1kHz, High-Shelf 4kHz)
+        // 5-Stage Anti-Boom Equalizer (HighPass -> Low-Shelf -> Hall Mud-Cut -> Vocal Presence -> High-Shelf)
         if (typeof this.audioCtx.createBiquadFilter === 'function') {
+          this.eqHighPass = this.audioCtx.createBiquadFilter();
+          this.eqHighPass.type = 'highpass';
+          this._setAudioParam(this.eqHighPass.frequency, 15, now);
+          this._setAudioParam(this.eqHighPass.Q, 0.7071, now);
+
           this.eqLow = this.audioCtx.createBiquadFilter();
           this.eqLow.type = 'lowshelf';
-          this.eqLow.frequency?.setValueAtTime?.(80, now);
+          this._setAudioParam(this.eqLow.frequency, 100, now);
+
+          this.eqMud = this.audioCtx.createBiquadFilter();
+          this.eqMud.type = 'peaking';
+          this._setAudioParam(this.eqMud.frequency, 220, now);
+          this._setAudioParam(this.eqMud.Q, 1.0, now);
 
           this.eqMid = this.audioCtx.createBiquadFilter();
           this.eqMid.type = 'peaking';
-          this.eqMid.frequency?.setValueAtTime?.(1000, now);
-          this.eqMid.Q?.setValueAtTime?.(0.9, now);
+          this._setAudioParam(this.eqMid.frequency, 1600, now);
+          this._setAudioParam(this.eqMid.Q, 0.85, now);
 
           this.eqHigh = this.audioCtx.createBiquadFilter();
           this.eqHigh.type = 'highshelf';
-          this.eqHigh.frequency?.setValueAtTime?.(4000, now);
+          this._setAudioParam(this.eqHigh.frequency, 4500, now);
 
-          this.eqLow.connect(this.eqMid);
+          this.eqHighPass.connect(this.eqLow);
+          this.eqLow.connect(this.eqMud);
+          this.eqMud.connect(this.eqMid);
           this.eqMid.connect(this.eqHigh);
           this.eqHigh.connect(this.compressor || this.masterGain);
           this._applyEqFilterGains();
@@ -258,31 +321,67 @@ export class AudioEngine {
     }
   }
 
-  _applyEqFilterGains() {
+  _setAudioParam(param, value, now = 0) {
+    if (!param) return;
+    if (typeof param.setValueAtTime === 'function') {
+      param.setValueAtTime(value, now);
+    } else {
+      param.value = value;
+    }
+  }
+
+  getEffectiveEqState() {
     const preset = EQ_PRESETS[this.eqPreset] || EQ_PRESETS.neutral;
+    const bassTrim = Math.max(-12, Math.min(6, Number(this.eqBassTrim) || 0));
+    const vocalBoost = Math.max(-6, Math.min(6, Number(this.eqVocalBoost) || 0));
+
+    let effectiveHpFreq = preset.highpassFreq || 0;
+    if (effectiveHpFreq > 0 && bassTrim < 0) {
+      effectiveHpFreq = Math.min(160, effectiveHpFreq + Math.abs(bassTrim) * 3);
+    } else if (effectiveHpFreq === 0 && bassTrim <= -3) {
+      effectiveHpFreq = Math.min(140, 60 + Math.abs(bassTrim) * 7);
+    }
+
+    const effectiveLow = Math.max(-18, Math.min(12, (preset.low || 0) + bassTrim));
+    const effectiveMud = Math.max(-12, Math.min(6, (preset.mud || 0) + (bassTrim < 0 ? bassTrim * 0.45 : 0)));
+    const effectiveMid = Math.max(-10, Math.min(10, (preset.mid || 0) + vocalBoost));
+    const effectiveHigh = preset.high || 0;
+
+    return {
+      preset: preset.id,
+      highpassFreq: effectiveHpFreq,
+      low: effectiveLow,
+      mud: effectiveMud,
+      mid: effectiveMid,
+      high: effectiveHigh,
+      bassTrim,
+      vocalBoost
+    };
+  }
+
+  _applyEqFilterGains() {
     if (!this.audioCtx) return;
+    const preset = EQ_PRESETS[this.eqPreset] || EQ_PRESETS.neutral;
+    const state = this.getEffectiveEqState();
     const now = this.audioCtx.currentTime || 0;
-    if (this.eqLow?.gain) {
-      if (typeof this.eqLow.gain.setValueAtTime === 'function') {
-        this.eqLow.gain.setValueAtTime(preset.low, now);
-      } else {
-        this.eqLow.gain.value = preset.low;
-      }
-    }
-    if (this.eqMid?.gain) {
-      if (typeof this.eqMid.gain.setValueAtTime === 'function') {
-        this.eqMid.gain.setValueAtTime(preset.mid, now);
-      } else {
-        this.eqMid.gain.value = preset.mid;
-      }
-    }
-    if (this.eqHigh?.gain) {
-      if (typeof this.eqHigh.gain.setValueAtTime === 'function') {
-        this.eqHigh.gain.setValueAtTime(preset.high, now);
-      } else {
-        this.eqHigh.gain.value = preset.high;
-      }
-    }
+    const targetHpFreq = state.highpassFreq > 0 ? state.highpassFreq : 15;
+
+    this._setAudioParam(this.eqHighPass?.frequency, targetHpFreq, now);
+    this._setAudioParam(this.eqHighPass?.Q, 0.7071, now);
+
+    this._setAudioParam(this.eqLow?.frequency, preset.lowFreq || 100, now);
+    this._setAudioParam(this.eqLow?.gain, state.low, now);
+
+    this._setAudioParam(this.eqMud?.frequency, preset.mudFreq || 220, now);
+    this._setAudioParam(this.eqMud?.Q, 1.0, now);
+    this._setAudioParam(this.eqMud?.gain, state.mud, now);
+
+    this._setAudioParam(this.eqMid?.frequency, preset.midFreq || 1600, now);
+    this._setAudioParam(this.eqMid?.Q, 0.85, now);
+    this._setAudioParam(this.eqMid?.gain, state.mid, now);
+
+    this._setAudioParam(this.eqHigh?.frequency, preset.highFreq || 4500, now);
+    this._setAudioParam(this.eqHigh?.gain, state.high, now);
   }
 
   setEqPreset(presetId) {
@@ -294,6 +393,30 @@ export class AudioEngine {
 
   getEqPreset() {
     return this.eqPreset;
+  }
+
+  setEqBassTrim(db) {
+    const num = Number(db);
+    const clamped = Math.max(-12, Math.min(6, Number.isFinite(num) ? num : 0));
+    this.eqBassTrim = Math.round(clamped * 10) / 10;
+    this._applyEqFilterGains();
+    return this.eqBassTrim;
+  }
+
+  getEqBassTrim() {
+    return this.eqBassTrim;
+  }
+
+  setEqVocalBoost(db) {
+    const num = Number(db);
+    const clamped = Math.max(-6, Math.min(6, Number.isFinite(num) ? num : 0));
+    this.eqVocalBoost = Math.round(clamped * 10) / 10;
+    this._applyEqFilterGains();
+    return this.eqVocalBoost;
+  }
+
+  getEqVocalBoost() {
+    return this.eqVocalBoost;
   }
 
   setAutoNormalize(enabled) {
@@ -481,7 +604,7 @@ export class AudioEngine {
         trackGain.gain.exponentialRampToValueAtTime(targetGain, now + 0.02);
 
         source.connect(trackGain);
-        const inputTarget = this.eqLow || this.compressor || this.masterGain;
+        const inputTarget = this.eqHighPass || this.eqLow || this.compressor || this.masterGain;
         trackGain.connect(inputTarget);
 
         this.currentSource = source;

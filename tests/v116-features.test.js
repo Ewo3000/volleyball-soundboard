@@ -357,6 +357,29 @@ describe('v1.16.0 App Controllers: Context Menu, Shortcuts, Backup & Mini Scoreb
       assert.equal(app.audioEngine.getBluetoothKeepAlive(), true);
       assert.equal(track.pinned, true);
       assert.equal(track.customGain, 1.5);
+
+      // Legacy backup themes migrate cleanly on import
+      const docAttrs = new Map();
+      const prevDoc = globalThis.document;
+      globalThis.document = {
+        documentElement: {
+          setAttribute: (k, v) => docAttrs.set(k, String(v)),
+          getAttribute: (k) => docAttrs.get(k) || null
+        },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        getElementById: () => null
+      };
+      try {
+        await app.importSettingsBackup({ settings: { theme: 'light-hall' } });
+        assert.equal(app.getCurrentTheme(), 'light');
+        await app.importSettingsBackup({ settings: { theme: 'classic' } });
+        assert.equal(app.getCurrentTheme(), 'dark');
+        await app.importSettingsBackup({ settings: { theme: 'm3-expressive' } });
+        assert.equal(app.getCurrentTheme(), 'dark');
+      } finally {
+        globalThis.document = prevDoc;
+      }
     } finally {
       app.applyBluetoothKeepAlive(false);
       app.applyVolume(100);

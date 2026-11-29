@@ -14,8 +14,9 @@ test('css/app.css defines required brand and category colors', () => {
   const content = fs.readFileSync(CSS_PATH, 'utf8');
   const upper = content.toUpperCase();
 
-  // Dark slate background
-  assert.ok(upper.includes('#0B0F17'), 'must contain dark slate background #0B0F17');
+  // OLED Dark background & Pixel Light background
+  assert.ok(upper.includes('#000000'), 'must contain OLED dark background #000000');
+  assert.ok(upper.includes('#F7F9FC'), 'must contain Pixel light background #F7F9FC');
   // SV 1845 Esslingen Club Blue
   assert.ok(upper.includes('#1B75BC'), 'must contain club blue #1B75BC');
   // Flame Red

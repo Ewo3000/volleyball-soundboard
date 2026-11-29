@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0B0F17">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="DJ Soundboard & Pult für Volleyballspiele des SV 1845 Esslingen">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,21 +15,23 @@
   <script>
     (function() {
       try {
-        var savedTheme = localStorage.getItem('sv1845_theme') || 'classic';
-        var themeColorMeta = document.querySelector('meta[name="theme-color"]');
-        var colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
-        if (savedTheme === 'm3-expressive') {
-          document.documentElement.setAttribute('data-theme', 'm3-expressive');
-          if (themeColorMeta) themeColorMeta.setAttribute('content', '#0A0E17');
-          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'dark');
-        } else if (savedTheme === 'light-hall') {
-          document.documentElement.setAttribute('data-theme', 'light-hall');
-          if (themeColorMeta) themeColorMeta.setAttribute('content', '#F1F5F9');
-          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'light');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'classic');
-          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'dark');
+        var rawTheme = localStorage.getItem('sv1845_theme');
+        var mode = 'system';
+        if (rawTheme === 'system' || rawTheme === 'light' || rawTheme === 'dark') {
+          mode = rawTheme;
+        } else if (rawTheme === 'light-hall') {
+          mode = 'light';
+        } else if (rawTheme === 'classic' || rawTheme === 'm3-expressive') {
+          mode = 'dark';
         }
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        document.documentElement.setAttribute('data-theme', resolved);
+        var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeColorMeta) themeColorMeta.setAttribute('content', resolved === 'light' ? '#F7F9FC' : '#000000');
+        var colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+        if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', mode === 'system' ? 'light dark' : resolved);
       } catch (e) {}
     })();
   </script>
@@ -103,10 +105,14 @@
           <button type="button" class="btn-load-demo" id="btn-load-demo" title="Demo-Soundpack laden">
             ✨ Demo-Sounds
           </button>
+          <button type="button" class="btn-load-files" id="btn-load-files" title="Einzelne Audio-Dateien auswählen">
+            🎵 Dateien laden
+          </button>
           <button type="button" class="btn-load-folder" id="btn-load-folder">
             📁 Songs laden / Ordner auswählen
           </button>
           <input type="file" id="file-folder-input" webkitdirectory directory multiple accept="audio/*" style="display:none">
+          <input type="file" id="file-audio-input" multiple accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.wma" style="display:none">
         </div>
       </div>
 
@@ -141,14 +147,14 @@
             <span class="compact-np-title" id="compact-now-playing-title"></span>
             <span class="compact-np-time" id="compact-now-playing-time">0:00</span>
           </button>
-          <!-- Optional Minimalist Scoreboard (toggleable in Settings, auto-coupled to soundboard buttons) -->
-          <div class="header-scoreboard" id="header-scoreboard" style="display: none;" aria-label="Spielstand" aria-live="polite" title="Spielstand (automatisch an Soundboard-Buttons gekoppelt)">
-            <span class="score-team score-team-home">
+          <!-- Optional Minimalist Scoreboard (toggleable in Settings, auto-coupled to soundboard buttons + manual tap) -->
+          <div class="header-scoreboard" id="header-scoreboard" style="display: none;" aria-label="Spielstand" aria-live="polite" title="Spielstand (Tippen auf SV oder GAST erhöht manuell um +1)">
+            <span class="score-team score-team-home" id="score-team-home" data-score-side="home" role="button" tabindex="0" aria-label="Punkt für SV hinzufügen" title="Tippen: +1 Punkt für SV">
               <span class="score-team-tag">SV</span>
               <span class="score-value" id="score-home-val">0</span>
             </span>
             <span class="score-colon" aria-hidden="true">:</span>
-            <span class="score-team score-team-guest">
+            <span class="score-team score-team-guest" id="score-team-guest" data-score-side="guest" role="button" tabindex="0" aria-label="Punkt für GAST hinzufügen" title="Tippen: +1 Punkt für GAST">
               <span class="score-value" id="score-guest-val">0</span>
               <span class="score-team-tag">GAST</span>
             </span>
@@ -296,15 +302,25 @@
       <!-- Mobile Portrait Pad -->
       <div id="mobile-view" class="mobile-pad mobile-quick-pad">
         <div class="mobile-top-actions">
-          <button type="button" class="btn-open-drawer" id="btn-open-drawer">
-            📂 Alle Songs & Kategorien
-          </button>
-          <button type="button" class="btn-mobile-tool btn-sfx-menu" id="btn-mobile-sfx" aria-haspopup="dialog" title="One-Shot Stadion-Effekte">
-            📢 SFX
-          </button>
-          <button type="button" class="btn-mobile-tool btn-warmup-toggle" id="btn-mobile-warmup" aria-pressed="false" title="Warm-Up Auto-Play">
-            🔁 Warm-Up
-          </button>
+          <div class="mobile-primary-actions">
+            <button type="button" class="btn-mobile-load" id="btn-mobile-load-files" title="Audio-Dateien vom Gerät laden">
+              📁 Songs laden
+            </button>
+            <button type="button" class="btn-open-drawer" id="btn-open-drawer">
+              📂 Alle Songs &amp; Kategorien
+            </button>
+          </div>
+          <div class="mobile-secondary-actions">
+            <button type="button" class="btn-mobile-tool" id="btn-mobile-load-folder" title="Ganzen Musikordner laden">
+              🗂️ Ordner
+            </button>
+            <button type="button" class="btn-mobile-tool btn-sfx-menu" id="btn-mobile-sfx" aria-haspopup="dialog" title="One-Shot Stadion-Effekte">
+              📢 SFX
+            </button>
+            <button type="button" class="btn-mobile-tool btn-warmup-toggle" id="btn-mobile-warmup" aria-pressed="false" title="Warm-Up Auto-Play">
+              🔁 Warm-Up
+            </button>
+          </div>
         </div>
 
         <div class="mobile-quick-grid">
@@ -408,14 +424,19 @@
     <!-- Full-Screen Drawer for All Songs & Categories -->
     <div id="all-songs-drawer" class="drawer modal-drawer" aria-hidden="true">
       <div class="drawer-header">
-        <h2 class="drawer-title">Alle Songs & Kategorien</h2>
-        <div class="search-wrapper" style="max-width: 260px;">
-          <input type="text" id="drawer-search-input" class="search-input" placeholder="Song suchen..." autocomplete="off">
-          <button type="button" class="btn-search-clear" id="btn-drawer-search-clear" title="Suche leeren" aria-label="Suche leeren" style="display: none;">✕</button>
+        <h2 class="drawer-title">Alle Songs &amp; Kategorien</h2>
+        <div class="drawer-header-actions">
+          <button type="button" class="btn-drawer-load" id="btn-drawer-load-files" title="Audio-Dateien vom Gerät laden">
+            📁 Laden
+          </button>
+          <div class="search-wrapper" style="max-width: 240px;">
+            <input type="text" id="drawer-search-input" class="search-input" placeholder="Song suchen..." autocomplete="off">
+            <button type="button" class="btn-search-clear" id="btn-drawer-search-clear" title="Suche leeren" aria-label="Suche leeren" style="display: none;">✕</button>
+          </div>
+          <button type="button" class="btn-close-drawer" id="btn-close-drawer" aria-label="Schließen">
+            ✕
+          </button>
         </div>
-        <button type="button" class="btn-close-drawer" id="btn-close-drawer" aria-label="Schließen">
-          ✕
-        </button>
       </div>
       <div class="drawer-body" id="drawer-content">
         <!-- Rendered categorized tracks will appear here -->
@@ -490,10 +511,24 @@
             </button>
           </div>
 
-          <!-- 5 Equalizer Presets -->
+          <!-- 6 Equalizer Presets (Anti-Dröhn Hallen-DSP) -->
           <div class="eq-presets-section">
-            <div class="eq-presets-label">🎚️ Equalizer-Vorlagen (5 Presets)</div>
+            <div class="eq-presets-label">🎚️ Equalizer-Vorlagen (6 Presets)</div>
             <div class="eq-presets-grid" id="eq-presets-grid" role="radiogroup" aria-label="Equalizer-Vorlagen">
+              <button type="button" class="eq-preset-btn eq-preset-featured" data-eq-preset="jbl_halle" role="radio" aria-checked="false">
+                <span class="eq-preset-icon">🔊</span>
+                <span class="eq-preset-text">
+                  <span class="eq-preset-name">JBL PartyBox · Anti-Dröhn <span class="eq-preset-tag">Halle</span></span>
+                  <span class="eq-preset-desc">Sub-Bass-Cut (125 Hz), entdröhnte Tiefmitten &amp; klare Stimmen</span>
+                </span>
+              </button>
+              <button type="button" class="eq-preset-btn" data-eq-preset="stadium" role="radio" aria-checked="false">
+                <span class="eq-preset-icon">🏟️</span>
+                <span class="eq-preset-text">
+                  <span class="eq-preset-name">Stadion / Halle</span>
+                  <span class="eq-preset-desc">Weniger Hallen-Dröhnen (95 Hz Low-Cut), schlanker Bass &amp; deutliche Stimmen</span>
+                </span>
+              </button>
               <button type="button" class="eq-preset-btn is-active" data-eq-preset="neutral" role="radio" aria-checked="true">
                 <span class="eq-preset-icon">🎚️</span>
                 <span class="eq-preset-text">
@@ -501,35 +536,54 @@
                   <span class="eq-preset-desc">Unveränderter Originalklang (0 dB)</span>
                 </span>
               </button>
-              <button type="button" class="eq-preset-btn" data-eq-preset="stadium" role="radio" aria-checked="false">
-                <span class="eq-preset-icon">🏟️</span>
-                <span class="eq-preset-text">
-                  <span class="eq-preset-name">Stadion / Halle</span>
-                  <span class="eq-preset-desc">Weniger Hallen-Dröhnen, satter Kick-Bass & klare Höhen</span>
-                </span>
-              </button>
-              <button type="button" class="eq-preset-btn" data-eq-preset="bass" role="radio" aria-checked="false">
-                <span class="eq-preset-icon">🔥</span>
-                <span class="eq-preset-text">
-                  <span class="eq-preset-name">Bass Boost</span>
-                  <span class="eq-preset-desc">Kräftiger Tiefbass-Schub für Warm-Up & Einlauf</span>
-                </span>
-              </button>
               <button type="button" class="eq-preset-btn" data-eq-preset="punch" role="radio" aria-checked="false">
                 <span class="eq-preset-icon">⚡</span>
                 <span class="eq-preset-text">
-                  <span class="eq-preset-name">Punch & Klarheit</span>
-                  <span class="eq-preset-desc">Maximale Durchsetzungskraft für Jingles & Rock</span>
+                  <span class="eq-preset-name">Punch &amp; Klarheit</span>
+                  <span class="eq-preset-desc">Hohe Durchsetzungskraft für Rock, Gesang &amp; Jingles ohne Wummern</span>
                 </span>
               </button>
               <button type="button" class="eq-preset-btn" data-eq-preset="warm" role="radio" aria-checked="false">
                 <span class="eq-preset-icon">🎙️</span>
                 <span class="eq-preset-text">
                   <span class="eq-preset-name">Warm / Lounge</span>
-                  <span class="eq-preset-desc">Sanfte Höhen & warmer Klang für Satzpausen</span>
+                  <span class="eq-preset-desc">Entspannte Höhen &amp; kontrollierter Bass für Satzpausen</span>
+                </span>
+              </button>
+              <button type="button" class="eq-preset-btn" data-eq-preset="bass" role="radio" aria-checked="false">
+                <span class="eq-preset-icon">🔥</span>
+                <span class="eq-preset-text">
+                  <span class="eq-preset-name">Bass Boost (Outdoor)</span>
+                  <span class="eq-preset-desc">Kräftiger Tiefbass fürs Freie (nicht für dröhnende Hallen)</span>
                 </span>
               </button>
             </div>
+          </div>
+
+          <!-- Live Fine-Tuning (Bass & Vocal Presence) -->
+          <div class="eq-finetune-section" id="eq-finetune-section">
+            <div class="eq-finetune-header">
+              <span class="eq-presets-label">🎛️ Live-Feinjustierung (Halle)</span>
+              <button type="button" class="btn-reset-track-gain" id="btn-eq-trim-reset" title="Feinjustierung auf 0 dB zurücksetzen">Reset</button>
+            </div>
+            <div class="eq-finetune-row">
+              <div class="eq-finetune-label-row">
+                <label for="eq-bass-trim-slider" class="eq-finetune-label">🔊 Bass-Korrektur</label>
+                <span class="eq-finetune-value" id="eq-bass-trim-value">0 dB</span>
+              </div>
+              <input type="range" class="scrubber-slider eq-trim-slider" id="eq-bass-trim-slider" min="-12" max="6" value="0" step="1" aria-label="Bass-Korrektur in dB">
+            </div>
+            <div class="eq-finetune-row">
+              <div class="eq-finetune-label-row">
+                <label for="eq-vocal-boost-slider" class="eq-finetune-label">🎤 Melodie &amp; Stimmen</label>
+                <span class="eq-finetune-value" id="eq-vocal-boost-value">0 dB</span>
+              </div>
+              <input type="range" class="scrubber-slider eq-trim-slider" id="eq-vocal-boost-slider" min="-6" max="6" value="0" step="1" aria-label="Melodie und Stimmen in dB">
+            </div>
+          </div>
+
+          <div class="eq-speaker-tip">
+            💡 <strong>Tipp JBL PartyBox 310:</strong> An der Box „BASS BOOST“ komplett ausschalten (LED aus) und Lautsprecher möglichst erhöht &amp; weg von Wänden/Ecken aufstellen.
           </div>
         </div>
       </div>
@@ -611,29 +665,26 @@
           <button type="button" class="btn-close-scrubber" id="btn-close-settings" aria-label="Schließen" autofocus>✕</button>
         </div>
         <div class="settings-body settings-scroll-body">
-          <!-- Section 1: Theme Selection -->
+          <!-- Section 1: Theme Selection (M3 Expressive Segmented Control) -->
           <section class="settings-section">
             <div class="settings-row">
               <div class="settings-row-info">
                 <span class="settings-row-title">Design-Theme</span>
-                <span class="settings-row-desc" id="settings-theme-desc">Aktiv: Klassisch</span>
+                <span class="settings-row-desc" id="settings-theme-desc">Aktiv: Systemstandard</span>
               </div>
-              <button type="button" class="btn-header-tool btn-theme-toggle" id="btn-theme-toggle" aria-label="Theme wechseln (Aktuell: Klassisch)" title="Theme wechseln (Klassisch / Material 3 Expressive / Helle Halle)">
-                🎨
-              </button>
             </div>
-            <div class="theme-choices-grid" role="radiogroup" aria-label="Design-Theme wählen">
-              <button type="button" class="theme-choice-btn is-active" data-theme-choice="classic" role="radio" aria-checked="true">
-                <span class="theme-choice-icon" aria-hidden="true">🌙</span>
-                <span class="theme-choice-label">Klassisch</span>
+            <div class="m3-segmented-group" id="theme-segmented-group" role="radiogroup" aria-label="Design-Theme wählen">
+              <button type="button" class="m3-segmented-btn theme-choice-btn is-active" data-theme-choice="system" role="radio" aria-checked="true" tabindex="0">
+                <span class="m3-segment-check" aria-hidden="true">✓</span>
+                <span class="theme-choice-label">Systemstandard</span>
               </button>
-              <button type="button" class="theme-choice-btn" data-theme-choice="m3-expressive" role="radio" aria-checked="false">
-                <span class="theme-choice-icon" aria-hidden="true">✨</span>
-                <span class="theme-choice-label">M3 Expressive</span>
+              <button type="button" class="m3-segmented-btn theme-choice-btn" data-theme-choice="light" role="radio" aria-checked="false" tabindex="-1">
+                <span class="m3-segment-check" aria-hidden="true">✓</span>
+                <span class="theme-choice-label">Hell</span>
               </button>
-              <button type="button" class="theme-choice-btn" data-theme-choice="light-hall" role="radio" aria-checked="false">
-                <span class="theme-choice-icon" aria-hidden="true">☀️</span>
-                <span class="theme-choice-label">Helle Halle</span>
+              <button type="button" class="m3-segmented-btn theme-choice-btn" data-theme-choice="dark" role="radio" aria-checked="false" tabindex="-1">
+                <span class="m3-segment-check" aria-hidden="true">✓</span>
+                <span class="theme-choice-label">Dunkel</span>
               </button>
             </div>
           </section>
@@ -653,7 +704,7 @@
             <div class="settings-row">
               <div class="settings-row-info">
                 <span class="settings-row-title">🏐 Mini-Spielstand im Header</span>
-                <span class="settings-row-desc">Minimalistisch (SV : GAST) · zählt automatisch beim Tippen der Punkt-Buttons (inkl. 5 s Vertipp-Korrektur)</span>
+                <span class="settings-row-desc">Minimalistisch (SV : GAST) · zählt automatisch bei Punkt-Buttons oder manuell per Tipp auf SV / GAST</span>
               </div>
               <div class="settings-row-controls">
                 <button type="button" class="btn-header-tool btn-score-reset-setting" id="btn-score-reset" title="Spielstand auf 0:0 zurücksetzen">↺ 0:0</button>
@@ -732,7 +783,7 @@
             <div class="settings-row">
               <div class="settings-row-info">
                 <span class="settings-row-title">App-Version &amp; Update</span>
-                <span class="settings-row-desc">SV 1845 Volleyball DJ · v1.16.1</span>
+                <span class="settings-row-desc">SV 1845 Volleyball DJ · v1.18.0</span>
               </div>
               <button type="button" class="btn-header-tool btn-check-update" id="btn-check-update" title="Nach App-Updates suchen" aria-label="Nach App-Updates suchen">🔄</button>
             </div>

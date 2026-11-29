@@ -361,7 +361,8 @@ describe('v1.15.0 Visuals: Analyser VU Levels, Play-Count Freshness, Sonstiges G
     assert.ok(css.includes('.sonstiges-group'), 'Must style .sonstiges-group');
     assert.ok(css.includes('--play-progress-scale'), 'Must define live progress scale variable');
     assert.ok(css.includes('.play-count-high'), 'Must style .play-count-high');
-    assert.ok(css.includes('[data-theme="light-hall"]'), 'Must define [data-theme="light-hall"]');
+    assert.ok(css.includes('[data-theme="dark"]'), 'Must define [data-theme="dark"]');
+    assert.ok(css.includes('[data-theme="light"]'), 'Must define [data-theme="light"]');
     assert.ok(css.includes('@media (forced-colors: active)'), 'Must include Forced Colors Mode support');
   });
 });

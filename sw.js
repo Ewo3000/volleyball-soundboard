@@ -1,10 +1,10 @@
 /**
  * SV 1845 Esslingen - Volleyball DJ Soundboard
  * Service Worker (sw.js) for 100% Offline PWA Capability
- * Version: 1.16.1
+ * Version: 1.18.0
  */
 
-const CACHE_NAME = 'sv1845-dj-v1.16.1';
+const CACHE_NAME = 'sv1845-dj-v1.18.0';
 
 const APP_SHELL_ASSETS = [
   './',

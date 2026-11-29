@@ -42,6 +42,10 @@ import {
   toggleTheme,
   setTheme,
   getCurrentTheme,
+  getResolvedTheme,
+  migrateThemeValue,
+  resolveTheme,
+  cleanupThemeListeners,
   THEMES,
   THEME_LABELS
 } from './theme.js';
@@ -51,6 +55,10 @@ export {
   toggleTheme,
   setTheme,
   getCurrentTheme,
+  getResolvedTheme,
+  migrateThemeValue,
+  resolveTheme,
+  cleanupThemeListeners,
   THEMES,
   THEME_LABELS,
   SFX_DEFINITIONS,
@@ -199,6 +207,20 @@ export function renderDrawer() {
   ];
 
   let html = '';
+  if (allTracks.length === 0) {
+    html += `
+      <div class="drawer-empty-state">
+        <div class="drawer-empty-title">Noch keine Songs geladen</div>
+        <div class="drawer-empty-desc">Lade Audio-Dateien, einen Musikordner oder starte direkt mit den Demo-Sounds.</div>
+        <div class="drawer-empty-actions">
+          <button type="button" class="btn-drawer-empty-action is-primary" data-trigger-load="files">📁 Songs laden</button>
+          <button type="button" class="btn-drawer-empty-action" data-trigger-load="folder">🗂️ Ordner wählen</button>
+          <button type="button" class="btn-drawer-empty-action" data-trigger-load="demo">✨ Demo-Sounds</button>
+        </div>
+      </div>
+    `;
+  }
+
   for (const catId of categoriesToRender) {
     const tracksForCat = categorized.get(catId) || [];
     const def = CATEGORY_DEFS[catId] || { label: catId };
@@ -887,21 +909,42 @@ export function toggleAutoNormalize() {
 }
 
 /**
- * Equalizer Preset selection & Sound/EQ Popup Modal Controller
+ * Equalizer Preset selection, Live Fine-Tuning & Sound/EQ Popup Modal Controller
  */
+function formatDb(val) {
+  const n = Math.round((Number(val) || 0) * 10) / 10;
+  return n > 0 ? `+${n} dB` : `${n} dB`;
+}
+
+function syncEqMenuButtonUI() {
+  if (typeof document === 'undefined') return;
+  const activeId = audioEngine.getEqPreset();
+  const presetObj = EQ_PRESETS[activeId] || EQ_PRESETS.neutral;
+  const bassTrim = audioEngine.getEqBassTrim?.() || 0;
+  const vocalBoost = audioEngine.getEqVocalBoost?.() || 0;
+  const hasTrim = bassTrim !== 0 || vocalBoost !== 0;
+
+  const menuBtn = document.getElementById('btn-eq-menu');
+  const menuLabel = document.getElementById('eq-menu-label');
+  if (menuLabel) {
+    if (activeId !== 'neutral') {
+      menuLabel.textContent = `EQ: ${presetObj.shortName || presetObj.name}`;
+    } else if (hasTrim) {
+      menuLabel.textContent = 'EQ: Angepasst';
+    } else {
+      menuLabel.textContent = 'Sound / EQ';
+    }
+  }
+  if (menuBtn && menuBtn.classList?.toggle) {
+    menuBtn.classList.toggle('is-active', activeId !== 'neutral' || hasTrim);
+  }
+}
+
 export function applyEqPreset(presetId) {
   const activeId = audioEngine.setEqPreset(presetId);
-  const presetObj = EQ_PRESETS[activeId] || EQ_PRESETS.neutral;
 
   if (typeof document !== 'undefined') {
-    const menuBtn = document.getElementById('btn-eq-menu');
-    const menuLabel = document.getElementById('eq-menu-label');
-    if (menuLabel) {
-      menuLabel.textContent = activeId === 'neutral' ? 'Sound / EQ' : `EQ: ${presetObj.name}`;
-    }
-    if (menuBtn && menuBtn.classList?.toggle) {
-      menuBtn.classList.toggle('is-active', activeId !== 'neutral');
-    }
+    syncEqMenuButtonUI();
 
     const presetBtns = document.querySelectorAll?.('.eq-preset-btn');
     presetBtns?.forEach?.((btn) => {
@@ -914,6 +957,38 @@ export function applyEqPreset(presetId) {
 
   saveSetting('eqPreset', activeId).catch((err) => console.warn('Save eqPreset error:', err));
   return activeId;
+}
+
+export function applyEqBassTrim(dbVal) {
+  const val = typeof audioEngine.setEqBassTrim === 'function' ? audioEngine.setEqBassTrim(dbVal) : 0;
+  if (typeof document !== 'undefined') {
+    const slider = document.getElementById('eq-bass-trim-slider');
+    const valEl = document.getElementById('eq-bass-trim-value');
+    if (slider) slider.value = String(val);
+    if (valEl) valEl.textContent = formatDb(val);
+    syncEqMenuButtonUI();
+  }
+  saveSetting('eqBassTrim', val).catch((err) => console.warn('Save eqBassTrim error:', err));
+  return val;
+}
+
+export function applyEqVocalBoost(dbVal) {
+  const val = typeof audioEngine.setEqVocalBoost === 'function' ? audioEngine.setEqVocalBoost(dbVal) : 0;
+  if (typeof document !== 'undefined') {
+    const slider = document.getElementById('eq-vocal-boost-slider');
+    const valEl = document.getElementById('eq-vocal-boost-value');
+    if (slider) slider.value = String(val);
+    if (valEl) valEl.textContent = formatDb(val);
+    syncEqMenuButtonUI();
+  }
+  saveSetting('eqVocalBoost', val).catch((err) => console.warn('Save eqVocalBoost error:', err));
+  return val;
+}
+
+export function resetEqTrim() {
+  applyEqBassTrim(0);
+  applyEqVocalBoost(0);
+  return { bassTrim: 0, vocalBoost: 0 };
 }
 
 export function openEqModal() {
@@ -2293,6 +2368,8 @@ export function buildSettingsBackupPayload() {
       sfxVolume: Math.round((audioEngine.getSfxVolume?.() ?? 0.9) * 100),
       autoNormalize: audioEngine.getAutoNormalize(),
       eqPreset: audioEngine.getEqPreset(),
+      eqBassTrim: audioEngine.getEqBassTrim?.() ?? 0,
+      eqVocalBoost: audioEngine.getEqVocalBoost?.() ?? 0,
       zoom: currentZoom,
       headerCollapsed: isHeaderCollapsed,
       theme: getCurrentTheme(),
@@ -2350,9 +2427,11 @@ export async function importSettingsBackup(jsonInput) {
     if (typeof s.sfxVolume === 'number') { applySfxVolume(s.sfxVolume); appliedSettings++; }
     if (typeof s.autoNormalize === 'boolean') { applyAutoNormalize(s.autoNormalize); appliedSettings++; }
     if (typeof s.eqPreset === 'string') { applyEqPreset(s.eqPreset); appliedSettings++; }
+    if (typeof s.eqBassTrim === 'number') { applyEqBassTrim(s.eqBassTrim); appliedSettings++; }
+    if (typeof s.eqVocalBoost === 'number') { applyEqVocalBoost(s.eqVocalBoost); appliedSettings++; }
     if (typeof s.zoom === 'number') { applyZoom(s.zoom); appliedSettings++; }
     if (typeof s.headerCollapsed === 'boolean') { setHeaderCollapsed(s.headerCollapsed); appliedSettings++; }
-    if (typeof s.theme === 'string') { setTheme(s.theme); appliedSettings++; }
+    if (typeof s.theme === 'string') { setTheme(migrateThemeValue(s.theme)); appliedSettings++; }
     if (typeof s.btKeepAlive === 'boolean') { applyBluetoothKeepAlive(s.btKeepAlive); appliedSettings++; }
     if (typeof s.shortcutsEnabled === 'boolean') { applyShortcutsEnabled(s.shortcutsEnabled); appliedSettings++; }
     if (typeof s.pauseAutoFade === 'boolean') { setPauseAutoFade(s.pauseAutoFade); appliedSettings++; }
@@ -2563,6 +2642,18 @@ export function revertRecentScoreOnStop(nowMs = Date.now(), { isHardCut = false 
   return true;
 }
 
+export function incrementScoreManual(side) {
+  if (side !== 'home' && side !== 'guest') {
+    return { action: 'ignored', ...scoreboardState };
+  }
+  scoreboardState[side] = Math.max(0, (Number(scoreboardState[side]) || 0) + 1);
+  lastScoreEvent = null;
+  renderScoreboardUI();
+  flashScoreValueBump(side);
+  persistScoreboardState();
+  return { action: 'manual', side, ...scoreboardState };
+}
+
 export function resetScoreboard() {
   lastScoreEvent = null;
   if (scoreboardState.home === 0 && scoreboardState.guest === 0) {
@@ -2589,7 +2680,7 @@ export async function handleClearAll() {
   }
 }
 
-export const APP_VERSION = '1.16.1';
+export const APP_VERSION = '1.18.0';
 
 export async function handleCheckUpdate() {
   const updateBtn = typeof document !== 'undefined' ? document.getElementById('btn-check-update') : null;
@@ -2930,6 +3021,21 @@ export function setupEventListeners() {
     });
   }
 
+  const eqBassTrimSlider = document.getElementById('eq-bass-trim-slider');
+  if (eqBassTrimSlider && typeof eqBassTrimSlider.addEventListener === 'function') {
+    eqBassTrimSlider.addEventListener('input', (e) => applyEqBassTrim(e.target.value));
+  }
+
+  const eqVocalBoostSlider = document.getElementById('eq-vocal-boost-slider');
+  if (eqVocalBoostSlider && typeof eqVocalBoostSlider.addEventListener === 'function') {
+    eqVocalBoostSlider.addEventListener('input', (e) => applyEqVocalBoost(e.target.value));
+  }
+
+  const btnEqTrimReset = document.getElementById('btn-eq-trim-reset');
+  if (btnEqTrimReset && typeof btnEqTrimReset.addEventListener === 'function') {
+    btnEqTrimReset.addEventListener('click', () => resetEqTrim());
+  }
+
   // Header banner toggle button
   const btnToggleHeader = document.getElementById('btn-toggle-header');
   if (btnToggleHeader) {
@@ -2968,16 +3074,47 @@ export function setupEventListeners() {
     btnFullscreen.addEventListener('click', toggleFullscreen);
   }
 
-  // Folder loader button & input
+  // Folder & Audio File loader buttons + inputs (Android-friendly multi-file fallback)
   const btnLoadFolder = document.getElementById('btn-load-folder');
   const fileFolderInput = document.getElementById('file-folder-input');
+  const btnLoadFiles = document.getElementById('btn-load-files');
+  const fileAudioInput = document.getElementById('file-audio-input');
+  const btnMobileLoadFiles = document.getElementById('btn-mobile-load-files');
+  const btnMobileLoadFolder = document.getElementById('btn-mobile-load-folder');
+  const btnDrawerLoadFiles = document.getElementById('btn-drawer-load-files');
+
   if (btnLoadFolder && fileFolderInput) {
     btnLoadFolder.addEventListener('click', () => fileFolderInput.click());
+  }
+  if (btnMobileLoadFolder && fileFolderInput) {
+    btnMobileLoadFolder.addEventListener('click', () => fileFolderInput.click());
   }
   if (fileFolderInput) {
     fileFolderInput.addEventListener('change', async (e) => {
       await processSelectedFiles(e.target.files);
       fileFolderInput.value = '';
+    });
+  }
+  const triggerAudioFilePicker = () => {
+    if (fileAudioInput) {
+      fileAudioInput.click();
+    } else if (fileFolderInput) {
+      fileFolderInput.click();
+    }
+  };
+  if (btnLoadFiles) {
+    btnLoadFiles.addEventListener('click', triggerAudioFilePicker);
+  }
+  if (btnMobileLoadFiles) {
+    btnMobileLoadFiles.addEventListener('click', triggerAudioFilePicker);
+  }
+  if (btnDrawerLoadFiles) {
+    btnDrawerLoadFiles.addEventListener('click', triggerAudioFilePicker);
+  }
+  if (fileAudioInput) {
+    fileAudioInput.addEventListener('change', async (e) => {
+      await processSelectedFiles(e.target.files);
+      fileAudioInput.value = '';
     });
   }
 
@@ -3128,6 +3265,14 @@ export function setupEventListeners() {
     container.addEventListener('click', (e) => {
       if (Date.now() < suppressNextClickUntil) {
         e.preventDefault?.();
+        return;
+      }
+      const loadTrigger = e?.target?.closest?.('[data-trigger-load]');
+      if (loadTrigger) {
+        const mode = loadTrigger.getAttribute('data-trigger-load');
+        if (mode === 'files') triggerAudioFilePicker();
+        else if (mode === 'folder') fileFolderInput?.click?.();
+        else if (mode === 'demo') loadDemoSoundpack();
         return;
       }
       const btn = e?.target?.closest?.('.song-btn, .track-btn');
@@ -3452,6 +3597,31 @@ export function setupEventListeners() {
         if (themeName) setTheme(themeName);
       }
     });
+    const themeSegmentedGroup = document.getElementById('theme-segmented-group');
+    if (themeSegmentedGroup && typeof themeSegmentedGroup.addEventListener === 'function') {
+      themeSegmentedGroup.addEventListener('keydown', (e) => {
+        const btns = Array.from(themeSegmentedGroup.querySelectorAll?.('.theme-choice-btn[data-theme-choice]') || []);
+        if (btns.length === 0) return;
+        const currentIdx = btns.findIndex((b) => b === document.activeElement || b.getAttribute?.('aria-checked') === 'true');
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          nextIdx = (currentIdx + 1) % btns.length;
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          nextIdx = (currentIdx - 1 + btns.length) % btns.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = btns.length - 1;
+        }
+        if (nextIdx !== -1) {
+          e.preventDefault?.();
+          const targetBtn = btns[nextIdx];
+          const themeName = targetBtn?.getAttribute?.('data-theme-choice');
+          if (themeName) setTheme(themeName);
+          targetBtn?.focus?.();
+        }
+      });
+    }
   }
 
   // Settings toggles (#1 BT Keep-Alive, #12 Scoreboard, #6 Shortcuts) & Backup (#7)
@@ -3497,10 +3667,34 @@ export function setupEventListeners() {
     });
   }
 
-  // Scoreboard reset button inside Settings (#12)
+  // Scoreboard reset button inside Settings (#12) & manual tap on SV / GAST
   const btnScoreReset = document.getElementById('btn-score-reset');
   if (btnScoreReset && typeof btnScoreReset.addEventListener === 'function') {
     btnScoreReset.addEventListener('click', () => resetScoreboard());
+  }
+
+  const headerScoreboard = document.getElementById('header-scoreboard');
+  if (headerScoreboard && typeof headerScoreboard.addEventListener === 'function') {
+    headerScoreboard.addEventListener('click', (e) => {
+      const teamEl = e?.target?.closest?.('.score-team[data-score-side]');
+      if (!teamEl) return;
+      const side = teamEl.getAttribute('data-score-side');
+      if (side) {
+        incrementScoreManual(side);
+      }
+      teamEl.blur?.();
+    });
+    headerScoreboard.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const teamEl = e?.target?.closest?.('.score-team[data-score-side]');
+      if (!teamEl) return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      const side = teamEl.getAttribute('data-score-side');
+      if (side) {
+        incrementScoreManual(side);
+      }
+    });
   }
 
   // Song Context Menu (<dialog id="track-context-modal">, #5)
@@ -3739,6 +3933,12 @@ export async function initApp() {
     const savedEqPreset = await getSetting('eqPreset', 'neutral');
     applyEqPreset(savedEqPreset);
 
+    const savedEqBassTrim = await getSetting('eqBassTrim', 0);
+    applyEqBassTrim(savedEqBassTrim);
+
+    const savedEqVocalBoost = await getSetting('eqVocalBoost', 0);
+    applyEqVocalBoost(savedEqVocalBoost);
+
     const savedZoom = await getSetting('zoom', 100);
     applyZoom(savedZoom);
 
@@ -3761,7 +3961,7 @@ export async function initApp() {
     const savedScoreboardVisible = await getSetting('scoreboardVisible', false);
     setScoreboardVisible(savedScoreboardVisible);
 
-    // Initialize Theme (classic by default or loaded from localStorage)
+    // Initialize Theme (system default with legacy migration, or loaded from localStorage)
     initTheme();
 
     // Setup events and render initial state
