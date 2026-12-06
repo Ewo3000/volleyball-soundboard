@@ -79,18 +79,18 @@ describe('v1.18.0 AudioEngine: 5-Stage Anti-Boom Hallen-EQ & Live Fine-Tuning', 
       assert.equal(engine.eqMud.gain.value, 0);
       assert.equal(engine.eqMid.gain.value, 0);
 
-      // jbl_halle cuts sub-bass (125 Hz HPF), low-shelf (-8 dB), 230 Hz mud (-5.5 dB), and boosts vocals (+4 dB)
+      // jbl_halle uses hall-tested settings (80 Hz HPF, -3 dB low, -1.5 dB mud, +1 dB mid/high)
       engine.setEqPreset('jbl_halle');
       assert.equal(engine.eqHighPass.frequency.value, EQ_PRESETS.jbl_halle.highpassFreq);
-      assert.equal(engine.eqLow.gain.value, -8.0);
-      assert.equal(engine.eqMud.frequency.value, 230);
-      assert.equal(engine.eqMud.gain.value, -5.5);
-      assert.equal(engine.eqMid.frequency.value, 1800);
-      assert.equal(engine.eqMid.gain.value, 4.0);
+      assert.equal(engine.eqLow.gain.value, -3.0);
+      assert.equal(engine.eqMud.frequency.value, 220);
+      assert.equal(engine.eqMud.gain.value, -1.5);
+      assert.equal(engine.eqMid.frequency.value, 1600);
+      assert.equal(engine.eqMid.gain.value, 1.0);
 
       // stadium also cuts bass/mud instead of boosting bass
       engine.setEqPreset('stadium');
-      assert.ok(engine.eqHighPass.frequency.value >= 90);
+      assert.ok(engine.eqHighPass.frequency.value >= 80);
       assert.ok(engine.eqLow.gain.value < 0, 'stadium preset must attenuate bass, not boost');
       assert.ok(engine.eqMud.gain.value < 0, 'stadium preset must cut hall mud');
       assert.ok(engine.eqMid.gain.value > 0, 'stadium preset must boost vocal presence');
@@ -102,8 +102,8 @@ describe('v1.18.0 AudioEngine: 5-Stage Anti-Boom Hallen-EQ & Live Fine-Tuning', 
       assert.equal(state.bassTrim, -12);
       assert.equal(state.vocalBoost, 6);
       assert.ok(engine.eqHighPass.frequency.value > EQ_PRESETS.stadium.highpassFreq);
-      assert.equal(engine.eqLow.gain.value, -16.5); // -4.5 + (-12)
-      assert.equal(engine.eqMid.gain.value, 8.5); // 2.5 + 6
+      assert.equal(engine.eqLow.gain.value, -15.5); // -3.5 + (-12)
+      assert.equal(engine.eqMid.gain.value, 7.5); // 1.5 + 6
 
       // Neutral + strong negative bass trim engages dynamic high-pass
       engine.setEqPreset('neutral');

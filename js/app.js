@@ -1693,7 +1693,9 @@ export function playRandomOwn(triggerBtn) {
 
 export function playRandomOpponent(triggerBtn) {
   recordButtonScore('guest');
-  const opponentTracks = allTracks.filter((t) => t.category === 'gegner');
+  const opponentTracks = allTracks.filter((t) =>
+    ['gegner', 'sonstiges', 'sonstiges_1', 'sonstiges_2', 'sonstiges_3'].includes(t.category)
+  );
   const track = pickLeastPlayedRandomTrack(opponentTracks);
   if (track) {
     if (triggerBtn) {
@@ -2513,6 +2515,24 @@ export function getScoreboardCrunchStatus(state = scoreboardState) {
   return { isCrunch: true, label: 'SATZBALL' };
 }
 
+export function isSetFinished(state = scoreboardState) {
+  const home = Math.max(0, Number(state?.home) || 0);
+  const guest = Math.max(0, Number(state?.guest) || 0);
+  return (home >= 25 || guest >= 25) && Math.abs(home - guest) >= 2;
+}
+
+function resetIfSetFinished() {
+  if (!isSetFinished(scoreboardState)) return null;
+  const finalScore = { home: scoreboardState.home, guest: scoreboardState.guest };
+  const winner = finalScore.home > finalScore.guest ? 'home' : 'guest';
+  scoreboardState = { home: 0, guest: 0 };
+  lastScoreEvent = null;
+  renderScoreboardUI();
+  flashScoreCorrected();
+  persistScoreboardState();
+  return { action: 'set_finished', winner, finalScore, ...scoreboardState };
+}
+
 function flashScoreElement(id, className, timerRefGetter, timerRefSetter, durationMs) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById(id);
@@ -2605,6 +2625,8 @@ export function recordButtonScore(side, nowMs = Date.now()) {
       const prevSide = lastScoreEvent.side;
       scoreboardState[prevSide] = Math.max(0, (Number(scoreboardState[prevSide]) || 0) - 1);
       scoreboardState[side] = Math.max(0, (Number(scoreboardState[side]) || 0) + 1);
+      const setEndResult = resetIfSetFinished();
+      if (setEndResult) return setEndResult;
       lastScoreEvent = { side, timestamp: ts };
       renderScoreboardUI();
       flashScoreCorrected();
@@ -2616,6 +2638,8 @@ export function recordButtonScore(side, nowMs = Date.now()) {
   }
 
   scoreboardState[side] = Math.max(0, (Number(scoreboardState[side]) || 0) + 1);
+  const setEndResult = resetIfSetFinished();
+  if (setEndResult) return setEndResult;
   lastScoreEvent = { side, timestamp: ts };
   renderScoreboardUI();
   flashScoreValueBump(side);
@@ -2647,6 +2671,8 @@ export function incrementScoreManual(side) {
     return { action: 'ignored', ...scoreboardState };
   }
   scoreboardState[side] = Math.max(0, (Number(scoreboardState[side]) || 0) + 1);
+  const setEndResult = resetIfSetFinished();
+  if (setEndResult) return setEndResult;
   lastScoreEvent = null;
   renderScoreboardUI();
   flashScoreValueBump(side);
@@ -2680,7 +2706,7 @@ export async function handleClearAll() {
   }
 }
 
-export const APP_VERSION = '1.18.0';
+export const APP_VERSION = '1.19.0';
 
 export async function handleCheckUpdate() {
   const updateBtn = typeof document !== 'undefined' ? document.getElementById('btn-check-update') : null;

@@ -317,8 +317,8 @@ test('Strict Offline Autonomy: Zero external CDN or Google Fonts imports in css/
 test('sw.js invalidates cache version and includes js/theme.js & js/sfx-engine.js in APP_SHELL_ASSETS', () => {
   const sw = fs.readFileSync(SW_PATH, 'utf8');
 
-  // Verify version incremented to 1.18.0
-  assert.ok(sw.includes('sv1845-dj-v1.18.0'), 'sw.js cache version must be incremented to v1.18.0');
+  // Verify version incremented to 1.19.0
+  assert.ok(sw.includes('sv1845-dj-v1.19.0'), 'sw.js cache version must be incremented to v1.19.0');
 
   // Verify js/theme.js and js/sfx-engine.js are cached
   assert.ok(sw.includes('js/theme.js'), 'sw.js must cache js/theme.js for 100% offline capability');
@@ -327,18 +327,18 @@ test('sw.js invalidates cache version and includes js/theme.js & js/sfx-engine.j
   assert.ok(fs.existsSync(path.join(rootDir, 'js/sfx-engine.js')), 'js/sfx-engine.js must exist on disk');
 });
 
-test('App version 1.18.0 is synchronized across version.json, sw.js, js/app.js, index.html, and package.json', async () => {
+test('App version 1.19.0 is synchronized across version.json, sw.js, js/app.js, index.html, and package.json', async () => {
   const { APP_VERSION } = await import('../js/app.js');
   const versionJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'version.json'), 'utf8'));
   const pkgJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
   const sw = fs.readFileSync(SW_PATH, 'utf8');
   const html = fs.readFileSync(HTML_PATH, 'utf8');
 
-  assert.equal(APP_VERSION, '1.18.0');
-  assert.equal(versionJson.version, '1.18.0');
-  assert.equal(pkgJson.version, '1.18.0');
-  assert.ok(sw.includes('sv1845-dj-v1.18.0'), 'sw.js must use sv1845-dj-v1.18.0');
-  assert.ok(html.includes('v1.18.0'), 'index.html settings footer must display v1.18.0');
+  assert.equal(APP_VERSION, '1.19.0');
+  assert.equal(versionJson.version, '1.19.0');
+  assert.equal(pkgJson.version, '1.19.0');
+  assert.ok(sw.includes('sv1845-dj-v1.19.0'), 'sw.js must use sv1845-dj-v1.19.0');
+  assert.ok(html.includes('v1.19.0'), 'index.html settings footer must display v1.19.0');
 });
 
 test('Mobile Portrait Song Loading UX: accessible buttons, non-directory Android file input, and drawer empty state', async () => {
